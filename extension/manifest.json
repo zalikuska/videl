@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Videl for YouTube",
+  "version": "0.1.0",
+  "description": "Показывает, сколько пользователей расширения уже смотрели это видео на YouTube и в Shorts.",
+  "permissions": ["storage", "identity", "tabs"],
+  "host_permissions": [
+    "http://localhost:8787/*",
+    "http://127.0.0.1:8787/*",
+    "https://www.googleapis.com/*",
+    "https://openidconnect.googleapis.com/*"
+  ],
+  "oauth2": {
+    "client_id": "461711600835-6bi0v79pho83ivr51ihgpt4rvhrapui4.apps.googleusercontent.com",
+    "scopes": ["openid", "email", "profile"]
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://www.youtube.com/*", "*://m.youtube.com/*", "*://youtube.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Videl",
+    "default_popup": "popup.html"
+  }
+}

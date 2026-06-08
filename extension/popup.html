@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Videl</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="panel">
+      <header class="hero">
+        <div class="eyebrow">Videl</div>
+        <h1>Google login</h1>
+        <p>Расширение показывает, кто из пользователей уже смотрел это видео. Вход обязателен.</p>
+      </header>
+
+      <section class="profile" id="profile" hidden>
+        <img id="avatar" alt="" />
+        <div>
+          <div class="profile-name" id="profileName">Загрузка...</div>
+          <div class="profile-subtitle" id="profileSubtitle">Проверяем вход...</div>
+        </div>
+      </section>
+
+      <div class="actions">
+        <button id="login" class="primary">Войти через Google</button>
+        <button id="logout" class="secondary">Выйти</button>
+      </div>
+
+      <label class="field">
+        <span>API base URL</span>
+        <input id="apiBaseUrl" type="url" placeholder="http://localhost:8787" />
+      </label>
+
+      <div class="actions">
+        <button id="save">Сохранить</button>
+        <button id="check" class="secondary">Проверить сервер</button>
+      </div>
+
+      <p id="status" class="status">Загружаю настройки...</p>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>
