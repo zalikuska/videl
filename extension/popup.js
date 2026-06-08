@@ -1,5 +1,5 @@
 const STORAGE_KEY = "videlApiBaseUrl";
-const DEFAULT_API_BASE = "http://localhost:8787";
+const DEFAULT_API_BASE = "https://videl.zalikus.org";
 
 const apiBaseUrlInput = document.getElementById("apiBaseUrl");
 const saveButton = document.getElementById("save");
@@ -11,6 +11,19 @@ const profileEl = document.getElementById("profile");
 const profileNameEl = document.getElementById("profileName");
 const profileSubtitleEl = document.getElementById("profileSubtitle");
 const avatarEl = document.getElementById("avatar");
+
+function normalizeApiBaseUrl(value) {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  if (!trimmed) {
+    return DEFAULT_API_BASE;
+  }
+
+  if (trimmed === "http://localhost:8787" || trimmed === "http://127.0.0.1:8787") {
+    return DEFAULT_API_BASE;
+  }
+
+  return trimmed;
+}
 
 function setStatus(message, tone = "") {
   statusEl.textContent = message;
@@ -31,42 +44,42 @@ function sendMessage(message) {
 
 async function loadSettings() {
   const result = await chrome.storage.sync.get([STORAGE_KEY]);
-  apiBaseUrlInput.value = result[STORAGE_KEY] || DEFAULT_API_BASE;
+  apiBaseUrlInput.value = normalizeApiBaseUrl(result[STORAGE_KEY]);
 }
 
 async function loadSession() {
   const response = await sendMessage({ type: "VIDEL_GET_SESSION" });
   if (!response?.ok) {
     profileEl.hidden = true;
-    setStatus(response?.error || "Не удалось получить статус входа.", "error");
+    setStatus(response?.error || "Не удалось определить аккаунт Chrome.", "error");
     return;
   }
 
   const session = response.session;
   if (!session?.loggedIn) {
     profileEl.hidden = true;
-    profileNameEl.textContent = "Не выполнен вход";
-    profileSubtitleEl.textContent = "Нажмите «Войти через Google».";
-    setStatus("Вход не выполнен.");
+    profileNameEl.textContent = "Аккаунт не найден";
+    profileSubtitleEl.textContent = "Войдите в Chrome под нужным аккаунтом, и расширение подхватит его автоматически.";
+    setStatus("Аккаунт Chrome не найден.");
     return;
   }
 
   profileEl.hidden = false;
-  profileNameEl.textContent = session.profile?.displayName || "Google user";
-  profileSubtitleEl.textContent = session.profile?.email || "Аккаунт Google подключен";
+  profileNameEl.textContent = session.profile?.displayName || "Chrome user";
+  profileSubtitleEl.textContent = session.profile?.email || "Аккаунт Chrome подключен";
   avatarEl.src = session.profile?.avatarUrl || "";
-  avatarEl.alt = session.profile?.displayName || "Google avatar";
-  setStatus("Вы вошли и готовы к просмотру.", "ok");
+  avatarEl.alt = session.profile?.displayName || "Chrome avatar";
+  setStatus("Аккаунт определен и готов к просмотру.", "ok");
 }
 
 async function saveSettings() {
-  const value = apiBaseUrlInput.value.trim() || DEFAULT_API_BASE;
+  const value = normalizeApiBaseUrl(apiBaseUrlInput.value);
   await chrome.storage.sync.set({ [STORAGE_KEY]: value });
   setStatus("Сохранено.", "ok");
 }
 
 async function checkServer() {
-  const baseUrl = apiBaseUrlInput.value.trim() || DEFAULT_API_BASE;
+  const baseUrl = normalizeApiBaseUrl(apiBaseUrlInput.value);
   try {
     const response = await fetch(`${baseUrl}/health`);
     if (!response.ok) {
@@ -81,7 +94,7 @@ async function checkServer() {
 async function login() {
   const response = await sendMessage({ type: "VIDEL_LOGIN" });
   if (!response?.ok) {
-    setStatus(response?.error || "Не удалось войти.", "error");
+    setStatus(response?.error || "Не удалось обновить аккаунт.", "error");
     return;
   }
   await loadSession();
@@ -90,7 +103,7 @@ async function login() {
 async function logout() {
   const response = await sendMessage({ type: "VIDEL_LOGOUT" });
   if (!response?.ok) {
-    setStatus(response?.error || "Не удалось выйти.", "error");
+    setStatus(response?.error || "Не удалось очистить кеш.", "error");
     return;
   }
   await loadSession();

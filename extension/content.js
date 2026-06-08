@@ -1,7 +1,20 @@
-const DEFAULT_API_BASE = "http://localhost:8787";
+const DEFAULT_API_BASE = "https://videl.zalikus.org";
 const STORAGE_KEYS = {
   apiBaseUrl: "videlApiBaseUrl",
 };
+
+function normalizeApiBaseUrl(value) {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  if (!trimmed) {
+    return DEFAULT_API_BASE;
+  }
+
+  if (trimmed === "http://localhost:8787" || trimmed === "http://127.0.0.1:8787") {
+    return DEFAULT_API_BASE;
+  }
+
+  return trimmed;
+}
 
 let currentVideoId = null;
 let currentRequestToken = 0;
@@ -24,7 +37,7 @@ function storageGet(keys) {
 
 async function getApiBaseUrl() {
   const result = await storageGet([STORAGE_KEYS.apiBaseUrl]);
-  return result[STORAGE_KEYS.apiBaseUrl] || DEFAULT_API_BASE;
+  return normalizeApiBaseUrl(result[STORAGE_KEYS.apiBaseUrl]);
 }
 
 function sendMessage(message) {
@@ -437,16 +450,16 @@ function ensurePanel() {
           <strong id="heading">Видели</strong>
           <span id="subtitle">Кто уже смотрел это видео</span>
         </div>
-        <button class="button ghost" id="authButton" type="button">Выйти</button>
+        <button class="button ghost" id="authButton" type="button">Обновить аккаунт</button>
       </div>
 
       <div class="stack" id="content">
         <div class="auth-box" id="authBox" hidden>
           <div class="install-note">
-            Войдите через Google, чтобы видеть, кто смотрел это видео, и чтобы ваш просмотр тоже появился в списке.
+            Расширение автоматически читает аккаунт из профиля Chrome. Просто откройте браузер под нужным аккаунтом.
           </div>
           <div class="actions">
-            <button class="button primary" id="loginButton" type="button">Войти через Google</button>
+            <button class="button primary" id="loginButton" type="button">Обновить аккаунт</button>
           </div>
         </div>
 
@@ -481,10 +494,6 @@ function ensurePanel() {
     await login();
   });
   shadow.getElementById("authButton").addEventListener("click", async () => {
-    if (currentLoggedIn) {
-      await logout();
-      return;
-    }
     await login();
   });
   shadow.getElementById("toggleButton").addEventListener("click", () => {
@@ -605,7 +614,7 @@ function renderAvatar(parent, profile, size = 44) {
   if (profile?.avatarUrl) {
     const img = document.createElement("img");
     img.src = profile.avatarUrl;
-    img.alt = profile.displayName || "Google avatar";
+    img.alt = profile.displayName || "Chrome avatar";
     img.className = "avatar";
     img.style.width = "100%";
     img.style.height = "100%";
@@ -645,10 +654,10 @@ function renderLoginState(shadow) {
   authBox.hidden = false;
   viewerBox.hidden = true;
   emptyState.hidden = true;
-  trigger.title = "Videl: вход нужен";
-  shadow.getElementById("authButton").textContent = "Войти";
-  shadow.getElementById("heading").textContent = "Нужен вход";
-  shadow.getElementById("subtitle").textContent = "Войдите через Google, чтобы видеть и показывать просмотры.";
+  trigger.title = "Videl: аккаунт не найден";
+  shadow.getElementById("authButton").textContent = "Обновить аккаунт";
+  shadow.getElementById("heading").textContent = "Аккаунт не найден";
+  shadow.getElementById("subtitle").textContent = "Откройте Chrome под нужным аккаунтом.";
   popover.classList.toggle("open", currentExpanded);
   renderExpandedState();
 }
@@ -685,7 +694,7 @@ function renderViewerState(shadow, data, currentUser) {
   emptyState.hidden = false;
 
   trigger.title = "Videl: " + (data.uniqueViewers || 0) + " viewers";
-  shadow.getElementById("authButton").textContent = "Выйти";
+  shadow.getElementById("authButton").textContent = "Обновить аккаунт";
   shadow.getElementById("heading").textContent = "Видели";
   shadow.getElementById("subtitle").textContent = "Аватар первого просмотревшего, общий счетчик и раскрываемый список.";
 
@@ -731,7 +740,7 @@ function renderViewerState(shadow, data, currentUser) {
 
     const name = document.createElement("div");
     name.className = "name";
-    name.textContent = viewer.displayName || "Google пользователь";
+    name.textContent = viewer.displayName || "Пользователь Chrome";
 
     if (viewer.userId === currentUser?.userId) {
       const badge = document.createElement("span");
@@ -808,15 +817,10 @@ async function login() {
   if (!response?.ok) {
     if (currentWidgetShadow) {
       const subtitle = currentWidgetShadow.getElementById("subtitle");
-      subtitle.textContent = response?.error || "Не удалось войти через Google.";
+      subtitle.textContent = response?.error || "Не удалось обновить аккаунт.";
     }
     return;
   }
-  await syncCurrentPage(true);
-}
-
-async function logout() {
-  await sendMessage({ type: "VIDEL_LOGOUT" });
   await syncCurrentPage(true);
 }
 
@@ -843,7 +847,7 @@ async function reportAndRender(context) {
     return;
   }
 
-  shadow.getElementById("authButton").textContent = "Выйти";
+  shadow.getElementById("authButton").textContent = "Обновить аккаунт";
 
   const recordResponse = await sendMessage({
     type: "VIDEL_RECORD_VIEW",

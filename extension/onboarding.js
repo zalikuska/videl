@@ -26,24 +26,24 @@ async function refreshSession() {
   const response = await sendMessage({ type: "VIDEL_GET_SESSION" });
   if (!response?.ok || !response.session?.loggedIn) {
     profileEl.hidden = true;
-    profileNameEl.textContent = "Не выполнен вход";
-    profileSubtitleEl.textContent = "Войдите через Google, чтобы продолжить.";
-    setStatus("Вход пока не выполнен.");
+    profileNameEl.textContent = "Аккаунт не найден";
+    profileSubtitleEl.textContent = "Откройте Chrome под нужным аккаунтом.";
+    setStatus("Аккаунт пока не найден.");
     return;
   }
 
   profileEl.hidden = false;
-  profileNameEl.textContent = response.session.profile?.displayName || "Google user";
-  profileSubtitleEl.textContent = response.session.profile?.email || "Аккаунт подключен";
+  profileNameEl.textContent = response.session.profile?.displayName || "Chrome user";
+  profileSubtitleEl.textContent = response.session.profile?.email || "Аккаунт Chrome подключен";
   avatarEl.src = response.session.profile?.avatarUrl || "";
-  avatarEl.alt = response.session.profile?.displayName || "Google avatar";
-  setStatus("Готово. Теперь можно открыть YouTube.");
+  avatarEl.alt = response.session.profile?.displayName || "Chrome avatar";
+  setStatus("Готово. Аккаунт определен автоматически.");
 }
 
 async function login() {
   const response = await sendMessage({ type: "VIDEL_LOGIN" });
   if (!response?.ok) {
-    setStatus(response?.error || "Не удалось войти через Google.");
+    setStatus(response?.error || "Не удалось обновить аккаунт.");
     return;
   }
   await refreshSession();

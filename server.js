@@ -117,34 +117,16 @@ function normalizeVideoId(input) {
   return typeof input === "string" ? input.trim() : "";
 }
 
-function getBearerToken(req) {
-  const header = req.headers.authorization || "";
-  const match = header.match(/^Bearer\s+(.+)$/i);
-  return match ? match[1].trim() : "";
+function normalizeClientId(input) {
+  return typeof input === "string" ? input.trim() : "";
 }
 
-async function verifyGoogleProfile(accessToken) {
-  const response = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
-  });
-
-  if (!response.ok) {
-    throw new Error("Google authentication failed");
+function normalizeDisplayName(input) {
+  const value = typeof input === "string" ? input.trim() : "";
+  if (!value) {
+    return "Anonymous viewer";
   }
-
-  const data = await response.json();
-  if (!data || !data.id) {
-    throw new Error("Google profile is incomplete");
-  }
-
-  return {
-    userId: String(data.id),
-    displayName: typeof data.name === "string" && data.name.trim() ? data.name.trim() : (typeof data.email === "string" ? data.email : "Google user"),
-    avatarUrl: typeof data.picture === "string" ? data.picture : "",
-    email: typeof data.email === "string" ? data.email : "",
-  };
+  return value.slice(0, 48);
 }
 
 function getVideoRecord(videoId) {
@@ -159,6 +141,7 @@ function normalizeViewer(viewer) {
     userId: viewer.userId,
     displayName: viewer.displayName,
     avatarUrl: viewer.avatarUrl,
+    email: viewer.email || "",
     watchedAt: viewer.watchedAt,
     firstSeenAt: viewer.firstSeenAt,
     pageType: viewer.pageType || "unknown",
@@ -189,14 +172,19 @@ function buildStatus(videoId, currentUserId) {
   };
 }
 
-async function authenticateRequest(req) {
-  const accessToken = getBearerToken(req);
-  if (!accessToken) {
-    const error = new Error("Missing Authorization bearer token");
-    error.statusCode = 401;
+function getClientProfileFromRequest(req, bodyOrSearchParams) {
+  const source = bodyOrSearchParams || {};
+  const clientId = normalizeClientId(source.clientId);
+  if (!clientId) {
+    const error = new Error("clientId is required");
+    error.statusCode = 400;
     throw error;
   }
-  return verifyGoogleProfile(accessToken);
+
+  return {
+    userId: clientId,
+    displayName: normalizeDisplayName(source.displayName),
+  };
 }
 
 async function handleWatch(req, res) {
@@ -216,7 +204,7 @@ async function handleWatch(req, res) {
       return;
     }
 
-    const profile = await authenticateRequest(req);
+    const profile = getClientProfileFromRequest(req, payload);
     const record = getVideoRecord(videoId);
     const now = typeof payload.watchedAt === "string" ? payload.watchedAt : new Date().toISOString();
 
@@ -230,8 +218,8 @@ async function handleWatch(req, res) {
       record.viewers.push({
         userId: profile.userId,
         displayName: profile.displayName,
-        avatarUrl: profile.avatarUrl,
-        email: profile.email,
+        avatarUrl: "",
+        email: "",
         watchedAt: now,
         firstSeenAt: now,
         pageType: typeof payload.pageType === "string" ? payload.pageType : "unknown",
@@ -264,10 +252,10 @@ async function handleStatus(req, res, url) {
       return;
     }
 
-    const profile = await authenticateRequest(req);
-    sendJson(res, 200, buildStatus(videoId, profile.userId));
+    const clientId = normalizeClientId(url.searchParams.get("clientId"));
+    sendJson(res, 200, buildStatus(videoId, clientId));
   } catch (error) {
-    sendJson(res, error.statusCode || 401, {
+    sendJson(res, error.statusCode || 500, {
       error: error.message || "Unauthorized",
     });
   }

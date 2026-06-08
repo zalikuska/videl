@@ -1,5 +1,35 @@
 const PROFILE_KEY = "videlGoogleProfile";
 const API_BASE_KEY = "videlApiBaseUrl";
+const DEFAULT_API_BASE = "https://videl.zalikus.org";
+
+function normalizeApiBaseUrl(value) {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  if (!trimmed) {
+    return DEFAULT_API_BASE;
+  }
+
+  if (trimmed === "http://localhost:8787" || trimmed === "http://127.0.0.1:8787") {
+    return DEFAULT_API_BASE;
+  }
+
+  return trimmed;
+}
+
+function normalizeProfile(profileInfo) {
+  const email = typeof profileInfo?.email === "string" ? profileInfo.email.trim() : "";
+  const userId = typeof profileInfo?.id === "string" ? profileInfo.id.trim() : "";
+
+  if (!email && !userId) {
+    return null;
+  }
+
+  return {
+    userId: userId || email,
+    displayName: email || userId || "Chrome user",
+    avatarUrl: "",
+    email,
+  };
+}
 
 function storageGet(area, keys) {
   return new Promise((resolve) => area.get(keys, resolve));
@@ -13,91 +43,72 @@ function storageRemove(area, keys) {
   return new Promise((resolve) => area.remove(keys, resolve));
 }
 
-function getAuthToken(interactive) {
+function getProfileUserInfo() {
   return new Promise((resolve) => {
-    chrome.identity.getAuthToken({ interactive }, (token) => {
+    chrome.identity.getProfileUserInfo({ accountStatus: "ANY" }, (profileInfo) => {
       if (chrome.runtime.lastError) {
-        resolve("");
+        resolve({ email: "", id: "" });
         return;
       }
-      resolve(token || "");
+      resolve(profileInfo || { email: "", id: "" });
     });
   });
 }
 
-async function fetchGoogleProfile(accessToken) {
-  const response = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
-  });
+async function ensureSession() {
+  const profileInfo = await getProfileUserInfo();
+  const profile = normalizeProfile(profileInfo);
 
-  if (!response.ok) {
-    throw new Error("Google authentication failed");
+  if (!profile) {
+    return { loggedIn: false, profile: null };
   }
 
-  const data = await response.json();
-  if (!data || !data.id) {
-    throw new Error("Google profile is incomplete");
-  }
-
-  return {
-    userId: String(data.id),
-    displayName: typeof data.name === "string" && data.name.trim() ? data.name.trim() : (typeof data.email === "string" ? data.email : "Google user"),
-    avatarUrl: typeof data.picture === "string" ? data.picture : "",
-    email: typeof data.email === "string" ? data.email : "",
+  const cached = {
+    ...profile,
+    refreshedAt: new Date().toISOString(),
   };
-}
+  await storageSet(chrome.storage.local, { [PROFILE_KEY]: cached });
 
-async function ensureSession(interactive = false) {
-  const accessToken = await getAuthToken(interactive);
-  if (!accessToken) {
-    return { loggedIn: false, profile: null, accessToken: "" };
-  }
-
-  const stored = await storageGet(chrome.storage.local, [PROFILE_KEY]);
-  let profile = stored[PROFILE_KEY];
-  if (!profile || profile.accessTokenHint !== accessToken) {
-    profile = {
-      ...(await fetchGoogleProfile(accessToken)),
-      accessTokenHint: accessToken,
-      refreshedAt: new Date().toISOString(),
-    };
-    await storageSet(chrome.storage.local, { [PROFILE_KEY]: profile });
-  }
-
-  return { loggedIn: true, profile, accessToken };
+  return { loggedIn: true, profile: cached };
 }
 
 async function logout() {
-  const stored = await storageGet(chrome.storage.local, [PROFILE_KEY]);
-  const token = stored[PROFILE_KEY]?.accessTokenHint || "";
-  if (token) {
-    await new Promise((resolve) => {
-      chrome.identity.removeCachedAuthToken({ token }, () => resolve());
-    });
-  }
   await storageRemove(chrome.storage.local, [PROFILE_KEY]);
 }
 
 async function getApiBaseUrl() {
   const stored = await storageGet(chrome.storage.sync, [API_BASE_KEY]);
-  return stored[API_BASE_KEY] || "http://localhost:8787";
+  return normalizeApiBaseUrl(stored[API_BASE_KEY]);
 }
 
-async function recordView({ apiBaseUrl, context }) {
-  const session = await ensureSession(false);
+async function requestWithSession(path, session, init = {}) {
   if (!session.loggedIn) {
-    return { ok: false, requiresLogin: true, error: "You need to sign in with Google first." };
+    return { ok: false, requiresLogin: true, error: "Chrome profile account not found." };
   }
 
-  const response = await fetch(`${apiBaseUrl || (await getApiBaseUrl())}/api/v1/watch`, {
+  const apiBaseUrl = await getApiBaseUrl();
+  const response = await fetch(`${apiBaseUrl}${path}`, {
+    ...init,
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload.error || `HTTP ${response.status}`);
+  }
+
+  return { ok: true, session, data: payload };
+}
+
+async function recordView({ context }) {
+  const session = await ensureSession();
+  return requestWithSession("/api/v1/watch", session, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${session.accessToken}`,
     },
     body: JSON.stringify({
+      clientId: session.profile?.userId,
+      displayName: session.profile?.displayName,
       videoId: context.videoId,
       pageType: context.pageType,
       title: context.title,
@@ -105,55 +116,31 @@ async function recordView({ apiBaseUrl, context }) {
       watchedAt: new Date().toISOString(),
     }),
   });
-
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(payload.error || `HTTP ${response.status}`);
-  }
-  return { ok: true, data: payload };
 }
 
-async function fetchStatus({ apiBaseUrl, videoId }) {
-  const session = await ensureSession(false);
+async function fetchStatus({ videoId }) {
+  const session = await ensureSession();
   if (!session.loggedIn) {
-    return { ok: false, requiresLogin: true, error: "You need to sign in with Google first." };
+    return { ok: false, requiresLogin: true, error: "Chrome profile account not found." };
   }
-
-  const response = await fetch(
-    `${apiBaseUrl || (await getApiBaseUrl())}/api/v1/status?videoId=${encodeURIComponent(videoId)}`,
-    {
-      headers: {
-        Authorization: `Bearer ${session.accessToken}`,
-      },
-    },
+  const result = await requestWithSession(
+    `/api/v1/status?videoId=${encodeURIComponent(videoId)}&clientId=${encodeURIComponent(session.profile.userId)}`,
+    session,
   );
-
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(payload.error || `HTTP ${response.status}`);
-  }
-  return { ok: true, status: payload };
+  return { ok: true, status: result.data, session: result.session };
 }
-
-chrome.runtime.onInstalled.addListener((details) => {
-  if (details.reason === "install") {
-    chrome.tabs.create({
-      url: chrome.runtime.getURL("onboarding.html"),
-    });
-  }
-});
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   (async () => {
     try {
       if (message?.type === "VIDEL_GET_SESSION") {
-        const session = await ensureSession(false);
+        const session = await ensureSession();
         sendResponse({ ok: true, session });
         return;
       }
 
       if (message?.type === "VIDEL_LOGIN") {
-        const session = await ensureSession(true);
+        const session = await ensureSession();
         sendResponse({ ok: true, session });
         return;
       }
