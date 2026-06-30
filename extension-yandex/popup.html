@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Videl</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="panel">
+      <header class="hero">
+        <div class="eyebrow">Videl</div>
+        <h1>Yandex profile</h1>
+        <p>Расширение использует локальный профиль и имя, которое вы зададите вручную.</p>
+      </header>
+
+      <section class="profile" id="profile" hidden>
+        <img id="avatar" alt="" />
+        <div>
+          <div class="profile-name" id="profileName">Загрузка...</div>
+          <div class="profile-subtitle" id="profileSubtitle">Проверяем профиль...</div>
+        </div>
+      </section>
+
+      <div class="actions">
+        <button id="saveProfile" class="primary">Сохранить имя</button>
+        <button id="resetProfile" class="secondary">Сбросить ID</button>
+      </div>
+
+      <label class="field">
+        <span>Ник</span>
+        <input id="displayName" type="text" maxlength="48" placeholder="Например: Alex" />
+      </label>
+
+      <label class="field">
+        <span>API base URL</span>
+        <input id="apiBaseUrl" type="url" placeholder="https://videl.zalikus.org" />
+      </label>
+
+      <div class="actions">
+        <button id="save">Сохранить</button>
+        <button id="check" class="secondary">Проверить сервер</button>
+      </div>
+
+      <p id="status" class="status">Загружаю настройки...</p>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

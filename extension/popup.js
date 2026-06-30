@@ -43,8 +43,12 @@ function sendMessage(message) {
 }
 
 async function loadSettings() {
-  const result = await chrome.storage.sync.get([STORAGE_KEY]);
-  apiBaseUrlInput.value = normalizeApiBaseUrl(result[STORAGE_KEY]);
+  try {
+    const result = await chrome.storage.sync.get([STORAGE_KEY]);
+    apiBaseUrlInput.value = normalizeApiBaseUrl(result[STORAGE_KEY]);
+  } catch {
+    apiBaseUrlInput.value = DEFAULT_API_BASE;
+  }
 }
 
 async function loadSession() {
@@ -74,7 +78,11 @@ async function loadSession() {
 
 async function saveSettings() {
   const value = normalizeApiBaseUrl(apiBaseUrlInput.value);
-  await chrome.storage.sync.set({ [STORAGE_KEY]: value });
+  try {
+    await chrome.storage.sync.set({ [STORAGE_KEY]: value });
+  } catch {
+    // Keep the UI responsive even if sync storage is unavailable.
+  }
   setStatus("Сохранено.", "ok");
 }
 

@@ -1,6 +1,9 @@
 const PROFILE_KEY = "videlGoogleProfile";
+const CLIENT_ID_KEY = "videlClientId";
+const DISPLAY_NAME_KEY = "videlDisplayName";
 const API_BASE_KEY = "videlApiBaseUrl";
 const DEFAULT_API_BASE = "https://videl.zalikus.org";
+const DEFAULT_DISPLAY_NAME = "Chrome user";
 
 function normalizeApiBaseUrl(value) {
   const trimmed = typeof value === "string" ? value.trim() : "";
@@ -31,16 +34,68 @@ function normalizeProfile(profileInfo) {
   };
 }
 
+function normalizeDisplayName(value) {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  return trimmed.slice(0, 48) || DEFAULT_DISPLAY_NAME;
+}
+
+function createClientId() {
+  if (globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID();
+  }
+  return `videl-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
 function storageGet(area, keys) {
-  return new Promise((resolve) => area.get(keys, resolve));
+  return new Promise((resolve) => {
+    try {
+      if (!area?.get) {
+        resolve({});
+        return;
+      }
+      area.get(keys, (result) => {
+        if (chrome.runtime?.lastError) {
+          resolve({});
+          return;
+        }
+        resolve(result || {});
+      });
+    } catch {
+      resolve({});
+    }
+  });
 }
 
 function storageSet(area, items) {
-  return new Promise((resolve) => area.set(items, resolve));
+  return new Promise((resolve) => {
+    try {
+      if (!area?.set) {
+        resolve();
+        return;
+      }
+      area.set(items, () => {
+        resolve();
+      });
+    } catch {
+      resolve();
+    }
+  });
 }
 
 function storageRemove(area, keys) {
-  return new Promise((resolve) => area.remove(keys, resolve));
+  return new Promise((resolve) => {
+    try {
+      if (!area?.remove) {
+        resolve();
+        return;
+      }
+      area.remove(keys, () => {
+        resolve();
+      });
+    } catch {
+      resolve();
+    }
+  });
 }
 
 function getProfileUserInfo() {
@@ -57,23 +112,50 @@ function getProfileUserInfo() {
 
 async function ensureSession() {
   const profileInfo = await getProfileUserInfo();
-  const profile = normalizeProfile(profileInfo);
+  const chromeProfile = normalizeProfile(profileInfo);
 
-  if (!profile) {
-    return { loggedIn: false, profile: null };
+  if (chromeProfile) {
+    const cached = {
+      ...chromeProfile,
+      refreshedAt: new Date().toISOString(),
+    };
+    await storageSet(chrome.storage.local, { [PROFILE_KEY]: cached });
+    return { loggedIn: true, profile: cached, source: "chrome" };
   }
 
-  const cached = {
-    ...profile,
+  const stored = await storageGet(chrome.storage.local, [CLIENT_ID_KEY, DISPLAY_NAME_KEY, PROFILE_KEY]);
+  let clientId = typeof stored[CLIENT_ID_KEY] === "string" ? stored[CLIENT_ID_KEY].trim() : "";
+  if (!clientId) {
+    const cachedProfile = stored[PROFILE_KEY];
+    clientId = typeof cachedProfile?.userId === "string" ? cachedProfile.userId.trim() : "";
+  }
+
+  if (!clientId) {
+    clientId = createClientId();
+  }
+
+  const displayNameFromStorage = typeof stored[DISPLAY_NAME_KEY] === "string" ? stored[DISPLAY_NAME_KEY] : "";
+  const cachedProfile = stored[PROFILE_KEY];
+  const displayName = normalizeDisplayName(displayNameFromStorage || cachedProfile?.displayName);
+  const fallbackProfile = {
+    userId: clientId,
+    displayName,
+    avatarUrl: "",
+    email: "",
     refreshedAt: new Date().toISOString(),
   };
-  await storageSet(chrome.storage.local, { [PROFILE_KEY]: cached });
 
-  return { loggedIn: true, profile: cached };
+  await storageSet(chrome.storage.local, {
+    [CLIENT_ID_KEY]: clientId,
+    [DISPLAY_NAME_KEY]: displayName,
+    [PROFILE_KEY]: fallbackProfile,
+  });
+
+  return { loggedIn: true, profile: fallbackProfile, source: "local" };
 }
 
 async function logout() {
-  await storageRemove(chrome.storage.local, [PROFILE_KEY]);
+  await storageRemove(chrome.storage.local, [PROFILE_KEY, CLIENT_ID_KEY, DISPLAY_NAME_KEY]);
 }
 
 async function getApiBaseUrl() {
